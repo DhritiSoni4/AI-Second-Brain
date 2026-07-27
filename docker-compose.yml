@@ -1,0 +1,17 @@
+services:
+  backend:
+    build: ./backend
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: sqlite:///./data/orbit.db
+      CORS_ORIGINS: http://localhost:3000
+    volumes:
+      - orbit-data:/app/data
+  frontend:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      NEXT_PUBLIC_API_BASE: http://localhost:8000/api
+    depends_on: [backend]
+volumes:
+  orbit-data:

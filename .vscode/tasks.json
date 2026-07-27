@@ -1,0 +1,7 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Orbit: frontend", "type": "npm", "script": "dev", "isBackground": true, "problemMatcher": [] },
+    { "label": "Orbit: backend", "type": "shell", "command": "uvicorn app.main:app --reload --port 8000", "options": { "cwd": "${workspaceFolder}/backend" }, "isBackground": true, "problemMatcher": [] }
+  ]
+}
