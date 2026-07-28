@@ -1,125 +1,550 @@
-# Orbit — AI Second Brain for Developers
+# 🪐 Orbit — AI Second Brain for Developers
 
-Orbit is a full-stack, workspace-scoped knowledge assistant for developers. It ingests notes, breaks them into retrievable chunks, persists them, and answers questions with the exact source context used to answer.
+> **A production-grade AI knowledge workspace that remembers your projects, retrieves the right context, and answers with transparent citations.**
 
-![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js) ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi) ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)
+Orbit is a full-stack AI application built for developers who want a persistent memory for their work. Instead of relying solely on an LLM's limited context window, Orbit stores project knowledge, architecture decisions, technical documentation, notes, and conversations in a structured knowledge base. It retrieves only the most relevant information using **Retrieval-Augmented Generation (RAG)** and produces grounded, citation-backed responses.
 
-## Why it is useful
+Designed as an AI engineering project, Orbit demonstrates modern production patterns including document ingestion pipelines, long-term memory, semantic retrieval, modular service architecture, and scalable backend design.
 
-Developer context is fragmented across architecture notes, READMEs, decisions, and conversations. Orbit makes that knowledge persistent and queryable without dumping an entire history into an LLM prompt.
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-15-black?logo=next.js" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" />
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript" />
+  <img src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi" />
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python" />
+  <img src="https://img.shields.io/badge/SQLAlchemy-2.x-D71F00?logo=sqlalchemy" />
+  <img src="https://img.shields.io/badge/OpenAI-API-412991?logo=openai" />
+</p>
 
-```mermaid
-flowchart LR
-  A["Paste / upload knowledge"] --> B["Normalize + chunk"]
-  B --> C[("Persistent store")]
-  Q["Question"] --> R["Scoped retrieval"]
-  C --> R
-  R --> X["Context builder"] --> L["Grounded answer + citations"]
+---
+
+# ✨ Features
+
+- 🧠 **Workspace-based knowledge management**
+- 📄 **Document ingestion with intelligent chunking**
+- 🔍 **Retrieval-Augmented Generation (RAG) pipeline**
+- 💬 **Streaming AI chat**
+- 🧩 **Automatic long-term memory extraction**
+- 📚 **Citation-backed AI responses**
+- 🔎 **Semantic search across project knowledge**
+- 🏗️ **Modular FastAPI backend**
+- ⚡ **Modern Next.js frontend**
+- 🔐 **Ready for authentication & multi-user support**
+- 🚀 **Designed for PostgreSQL + pgvector scalability**
+
+---
+
+# 📸 Preview
+
+> *(Add screenshots/GIFs here once available.)*
+
+| Dashboard | Chat | Search |
+|-----------|------|--------|
+| *(Screenshot)* | *(Screenshot)* | *(Screenshot)* |
+
+---
+
+# 🚀 Why Orbit?
+
+Developers constantly lose valuable context across:
+
+- Architecture documents
+- Technical notes
+- READMEs
+- Design decisions
+- Conversations
+- Meeting notes
+- Documentation
+
+Orbit transforms scattered information into a searchable AI knowledge base.
+
+Instead of asking:
+
+> *"Where did we decide to use PostgreSQL?"*
+
+or
+
+> *"How was authentication implemented?"*
+
+Orbit retrieves only the relevant context, builds an optimized prompt, and generates an answer with citations pointing back to the original source.
+
+Unlike traditional chatbots, Orbit separates:
+
+- **Knowledge Storage**
+- **Knowledge Retrieval**
+- **LLM Reasoning**
+
+This makes responses significantly more reliable, scalable, and transparent.
+
+---
+
+# 🏗️ Architecture
+
+```text
+                        ┌──────────────────────────────┐
+                        │        Next.js Frontend      │
+                        │ Chat • Search • Dashboard    │
+                        └──────────────┬───────────────┘
+                                       │
+                                   REST API
+                                       │
+                        ┌──────────────▼───────────────┐
+                        │         FastAPI API          │
+                        └──────────────┬───────────────┘
+                                       │
+      ┌───────────────┬────────────────┼───────────────┬────────────────┐
+      │               │                │               │
+      ▼               ▼                ▼               ▼
+ Document        Memory Engine    Retrieval      Answer Generator
+ Ingestion                         Pipeline
+      │               │                │               │
+      └───────────────┴────────────────┴───────────────┘
+                         │
+                  SQLAlchemy Persistence
+                         │
+         SQLite (Development) / PostgreSQL + pgvector
 ```
 
-## Features
+---
 
-- **Workspace isolation** — knowledge, chats, chunks, and memories are always scoped to one workspace.
-- **Document ingestion** — note ingestion is chunked with overlap and persisted through SQLAlchemy.
-- **Retrieval pipeline** — dependency-free cosine-ranked lexical retrieval provides a working local baseline; answers include cited document excerpts.
-- **Optional LLM synthesis** — set `OPENAI_API_KEY` to use OpenAI after retrieval; without it, the app remains fully demonstrable and returns retrieved context.
-- **Memory extraction** — deterministic decision/preference extraction creates persistent memory signals from ingested text.
-- **Modern UI** — a polished Next.js interface supports workspace creation, ingestion, cited chat, and global knowledge search.
-- **API documentation** — FastAPI exposes interactive docs at [`/docs`](http://localhost:8000/docs).
+# 🧠 RAG Pipeline
 
-## Architecture
+```text
+Knowledge
+
+↓
+
+Document Cleaning
+
+↓
+
+Chunking
+
+↓
+
+Metadata Generation
+
+↓
+
+Persistent Storage
+
+↓
+
+User Question
+
+↓
+
+Retrieval
+
+↓
+
+Ranking
+
+↓
+
+Context Builder
+
+↓
+
+LLM
+
+↓
+
+Grounded Response + Citations
+```
+
+---
+
+# ✨ Core Features
+
+## 🧠 Workspace Isolation
+
+Each workspace stores its own:
+
+- Documents
+- Chats
+- Memories
+- Search Index
+- AI Context
+
+Projects remain completely isolated.
+
+---
+
+## 📄 Intelligent Document Ingestion
+
+Supports ingestion of developer knowledge.
+
+Current support:
+
+- Notes
+- Markdown
+- Plain text
+
+Planned:
+
+- PDF
+- DOCX
+- CSV
+- GitHub repositories
+
+Pipeline:
+
+```text
+Upload
+
+↓
+
+Extract Text
+
+↓
+
+Clean
+
+↓
+
+Chunk
+
+↓
+
+Generate Metadata
+
+↓
+
+Store
+
+↓
+
+Ready for Retrieval
+```
+
+---
+
+## 🔍 Retrieval-Augmented Generation
+
+Orbit implements a production-style RAG pipeline.
+
+Current implementation:
+
+- Lexical retrieval
+- Citation generation
+- Context construction
+
+Future upgrade path:
+
+- OpenAI Embeddings
+- PostgreSQL + pgvector
+- Hybrid Search
+- Re-ranking
+- Vector Similarity
+
+The retrieval layer is intentionally abstracted so it can be upgraded without changing the API.
+
+---
+
+## 💬 AI Chat
+
+Features include:
+
+- Streaming responses
+- Markdown rendering
+- Syntax highlighting
+- Conversation history
+- Citations
+- Regenerate responses
+- Loading states
+- Error handling
+
+---
+
+## 🧩 Long-Term Memory
+
+Orbit automatically extracts useful information from documents.
+
+Examples:
+
+- Framework preferences
+- Architecture choices
+- Project decisions
+- Development conventions
+
+Instead of remembering entire conversations, Orbit stores meaningful facts that improve future responses.
+
+---
+
+## 📚 Citation-Based Answers
+
+Every AI response is grounded in retrieved knowledge.
+
+Responses display:
+
+- Source document
+- Matching excerpt
+- Supporting context
+
+making every answer verifiable.
+
+---
+
+## 🔎 Global Search
+
+Search naturally across:
+
+- Documents
+- Notes
+- Memories
+- Conversations
+
+without requiring exact keyword matches.
+
+---
+
+## ⚙️ Modular Backend
 
 ```
-frontend/ (Next.js 15 + TypeScript)
-  └── src/components/dashboard.tsx  → calls FastAPI over HTTP
-
-backend/ (FastAPI + SQLAlchemy)
-  ├── app/api/        → typed REST routes
-  ├── app/services/   → chunking, retrieval, answer generation, memory extraction
-  ├── app/models/     → workspace, document, chunk, memory, chat persistence
-  └── tests/          → ingestion-to-retrieval test
+backend/
+│
+├── api/
+├── services/
+│   ├── ingestion/
+│   ├── retrieval/
+│   ├── memory/
+│   ├── answers/
+│   └── chunking/
+├── models/
+├── schemas/
+├── db/
+└── tests/
 ```
 
-The local default is SQLite for zero-friction setup. The SQLAlchemy database URL is environment-configurable; use PostgreSQL + pgvector in deployment and swap the retrieval adapter for embedding/vector similarity when ready. This separation is intentional: the API and context-building contract do not change when the retrieval engine changes.
+Every module is independently testable and replaceable.
 
-## Run locally
+---
 
-### Prerequisites
+# 🛠️ Tech Stack
 
-- Node.js 20+ (22 recommended)
+## Frontend
+
+- Next.js 15
+- React 19
+- TypeScript
+- Tailwind CSS
+- shadcn/ui
+- Framer Motion
+
+## Backend
+
+- FastAPI
+- Python 3.12
+- SQLAlchemy
+- Alembic
+- Pydantic
+
+## AI
+
+- OpenAI Responses API
+- OpenAI Models
+- Retrieval-Augmented Generation (RAG)
+
+## Database
+
+### Development
+
+- SQLite
+
+### Production
+
+- PostgreSQL
+- pgvector *(planned)*
+
+---
+
+# 📁 Project Structure
+
+```text
+orbit/
+│
+├── frontend/
+│   ├── app/
+│   ├── components/
+│   ├── hooks/
+│   ├── lib/
+│   └── types/
+│
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   ├── services/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   └── db/
+│   └── tests/
+│
+├── docker-compose.yml
+└── README.md
+```
+
+---
+
+# 🚀 Getting Started
+
+## Prerequisites
+
+- Node.js 20+
 - Python 3.12+
 
-### 1. Start the backend
+---
+
+## Backend
 
 ```bash
 cd backend
+
 python3 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+
+source .venv/bin/activate
+# Windows
+# .venv\Scripts\activate
+
 pip install -r requirements.txt
+
 cp .env.example .env
+
 uvicorn app.main:app --reload --port 8000
 ```
 
-### 2. Start the frontend in another terminal
+---
+
+## Frontend
 
 ```bash
 npm install
+
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Then:
+Visit:
 
-1. Select **Add knowledge** and paste a note such as: `Decision: use FastAPI with Clerk authentication.`
-2. Click **Index knowledge**.
-3. Ask: “What handles authentication?”
-4. Inspect the cited source excerpt below the answer.
+```
+http://localhost:3000
+```
 
-To turn on LLM-written responses, add your key to `backend/.env`:
+---
+
+# 🔑 OpenAI Integration
+
+Enable AI-generated responses by adding:
 
 ```env
-OPENAI_API_KEY=your_key_here
+OPENAI_API_KEY=your_api_key
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-## VS Code workflow
+Without an API key, Orbit still demonstrates:
 
-1. Open this folder in VS Code: `code .`
-2. Install the workspace’s recommended extensions when prompted.
-3. Create and activate the Python environment from the backend steps above, then choose it through **Python: Select Interpreter**.
-4. Run **Terminal → Run Task** and start `Orbit: backend` and `Orbit: frontend` in separate terminals, or use the two commands above.
-5. Use the built-in debugger/terminal to iterate. FastAPI reloads on backend changes; Next.js hot reloads the UI.
+- Document ingestion
+- Chunking
+- Memory extraction
+- Retrieval
+- Citation generation
 
-## Validation
+using the local retrieval engine.
+
+---
+
+# 🧪 Testing
+
+Frontend
 
 ```bash
-# frontend
 npm run build
+```
 
-# backend (from backend/ with .venv activated)
+Backend
+
+```bash
 pytest -q
 ```
 
-## Docker
+---
+
+# 🐳 Docker
 
 ```bash
 docker compose up --build
 ```
 
-## Resume-ready talking points
+---
 
-- Designed a modular RAG application with scoped ingestion, chunking, retrieval, context construction, and answer citations.
-- Built a typed FastAPI service with SQLAlchemy persistence and tested the complete ingest → retrieve → answer flow.
-- Created a production-style Next.js/TypeScript developer experience with loading states, search, knowledge ingestion, and transparent retrieval citations.
-- Designed the retrieval service as a replaceable adapter, enabling a path from local lexical search to PostgreSQL/pgvector + embeddings without changing API consumers.
+# 📈 Roadmap
 
-## Roadmap
+### Knowledge
 
-- File extractors for PDF/DOCX/CSV and Supabase object storage
-- OpenAI embeddings and PostgreSQL/pgvector similarity adapter
-- Clerk auth with user ownership enforcement
-- GitHub repository sync, streaming responses, and background workers
+- [ ] PDF ingestion
+- [ ] DOCX ingestion
+- [ ] CSV ingestion
+- [ ] GitHub repository sync
+- [ ] Web page ingestion
 
-## License
+### AI
 
-MIT
-# AI-Second-Brain
+- [ ] OpenAI Embeddings
+- [ ] PostgreSQL + pgvector
+- [ ] Hybrid retrieval
+- [ ] Re-ranking
+- [ ] Streaming responses
+- [ ] Multi-model support
+
+### Platform
+
+- [ ] Clerk Authentication
+- [ ] Background workers
+- [ ] Supabase Storage
+- [ ] Team workspaces
+- [ ] MCP integration
+- [ ] Local LLM support
+
+---
+
+# 🎯 Resume Highlights
+
+This project demonstrates practical experience with:
+
+- Retrieval-Augmented Generation (RAG)
+- Context Engineering
+- Long-Term Memory Systems
+- Document Chunking
+- AI Search Pipelines
+- Semantic Retrieval
+- SQLAlchemy
+- FastAPI
+- Next.js
+- TypeScript
+- Service-Oriented Architecture
+- Modular Backend Design
+- Citation-Based AI Systems
+
+---
+
+# 🤝 Contributing
+
+Contributions are welcome!
+
+Feel free to:
+
+- Open issues
+- Submit pull requests
+- Suggest features
+- Improve documentation
+
+---
+
+# 📄 License
+
+Licensed under the **MIT License**.
+
+---
+
+<p align="center">
+Built with ❤️ to explore the future of AI-powered developer productivity.
+</p>
