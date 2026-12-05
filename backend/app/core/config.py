@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
     cors_origins: str = "http://localhost:3000"
+    demo_mode: bool = False  # read-only public demo: samples preloaded, writes blocked
 
 
 @lru_cache

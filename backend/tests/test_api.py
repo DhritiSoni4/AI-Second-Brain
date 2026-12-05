@@ -65,3 +65,23 @@ def test_chat_history_is_persisted(client):
     ws = _ws(client)
     client.post(f"/api/workspaces/{ws}/chat", json={"question": "hello there"})
     assert [m["role"] for m in client.get(f"/api/workspaces/{ws}/messages").json()] == ["user", "assistant"]
+
+
+def test_demo_mode_blocks_writes_but_allows_reading_and_chat(client, monkeypatch):
+    ws = _ws(client)
+    client.post(f"/api/workspaces/{ws}/seed")
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("DEMO_MODE", "true")
+    get_settings.cache_clear()
+    assert client.get("/api/config").json() == {"demo": True}
+    for response in (
+        client.post(f"/api/workspaces/{ws}/documents", json={"title": "x", "content": "y"}),
+        client.post(f"/api/workspaces/{ws}/upload", files={"file": ("a.md", b"hi", "text/markdown")}),
+        client.post(f"/api/workspaces/{ws}/seed"),
+        client.post("/api/workspaces", json={"name": "New"}),
+        client.delete(f"/api/workspaces/{ws}/documents/1"),
+    ):
+        assert response.status_code == 403
+    assert client.get(f"/api/workspaces/{ws}/search", params={"q": "clerk"}).json()
+    assert client.post(f"/api/workspaces/{ws}/chat", json={"question": "why clerk?"}).status_code == 200

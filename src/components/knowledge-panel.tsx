@@ -3,7 +3,7 @@
 import { Trash2 } from "lucide-react";
 import type { DocumentItem, Memory } from "@/lib/api";
 
-export function KnowledgePanel({ documents, memories, onDelete }: { documents: DocumentItem[]; memories: Memory[]; onDelete: (id: number) => void }) {
+export function KnowledgePanel({ documents, memories, onDelete }: { documents: DocumentItem[]; memories: Memory[]; onDelete?: (id: number) => void }) {
   return (
     <div>
       <section aria-label="Knowledge">
@@ -16,7 +16,7 @@ export function KnowledgePanel({ documents, memories, onDelete }: { documents: D
               <li key={d.id} className="flex items-center gap-3 py-2.5 text-sm">
                 <span className="min-w-0 flex-1 truncate">{d.title}</span>
                 <span className="mono text-[9px] uppercase text-ink-faint">{d.source_type}</span>
-                <button onClick={() => onDelete(d.id)} aria-label={`Delete ${d.title}`} className="text-ink-faint hover:text-clay"><Trash2 className="h-3.5 w-3.5" /></button>
+                {onDelete && <button onClick={() => onDelete(d.id)} aria-label={`Delete ${d.title}`} className="text-ink-faint hover:text-clay"><Trash2 className="h-3.5 w-3.5" /></button>}
               </li>
             ))}
           </ul>

@@ -1,0 +1,16 @@
+# Render Blueprint: New > Blueprint, pick this repo. Deploys the API as a read-only demo.
+services:
+  - type: web
+    name: orbit-api
+    runtime: docker
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: DATABASE_URL
+        value: sqlite:///./orbit.db
+      - key: CORS_ORIGINS
+        sync: false   # set to your Vercel URL, e.g. https://orbit-notes.vercel.app

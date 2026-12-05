@@ -23,6 +23,7 @@ export function Dashboard() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const fail = (error: unknown) => setNotice({ text: error instanceof ApiError ? error.message : "Something went wrong.", error: true });
@@ -39,6 +40,7 @@ export function Dashboard() {
   }, []);
 
   useEffect(() => {
+    api.config().then((c) => setDemo(c.demo)).catch(() => undefined);
     api.workspaces().then((items) => { setWorkspaces(items); setWorkspace(items[0] ?? null); }).catch(fail);
   }, []);
   useEffect(() => { if (workspace) void refresh(workspace.id); }, [workspace, refresh]);
@@ -106,7 +108,7 @@ export function Dashboard() {
           {workspaces.map((item) => (
             <button key={item.id} onClick={() => setWorkspace(item)} className={`mb-0.5 w-full rounded px-2 py-1.5 text-left text-sm ${workspace?.id === item.id ? "bg-paper-card font-medium shadow-[inset_2px_0_0_#b4492b]" : "text-ink-soft hover:bg-paper-card/60"}`}>{item.name}</button>
           ))}
-          <button onClick={createWorkspace} className="mt-1 flex items-center gap-1.5 px-2 py-1.5 text-sm text-ink-faint hover:text-clay"><Plus className="h-3.5 w-3.5" />New notebook</button>
+          {!demo && <button onClick={createWorkspace} className="mt-1 flex items-center gap-1.5 px-2 py-1.5 text-sm text-ink-faint hover:text-clay"><Plus className="h-3.5 w-3.5" />New notebook</button>}
           <p className="mt-auto text-xs leading-relaxed text-ink-faint">
             Retrieval is BM25 keyword ranking. Every answer shows the passages it came from.
           </p>
@@ -116,14 +118,19 @@ export function Dashboard() {
           <header className="flex flex-wrap items-center justify-between gap-3 px-6 py-5 md:px-10">
             <p className="mono text-[11px] uppercase tracking-[.16em] text-ink-faint">{workspace?.name ?? "Loading"}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <button onClick={loadSamples} disabled={busy || !workspace} className={btn}><Database className="h-3.5 w-3.5" />Load samples</button>
-              <button onClick={() => fileInput.current?.click()} disabled={busy || !workspace} className={btn}><FileUp className="h-3.5 w-3.5" />Upload</button>
+              {!demo && <button onClick={loadSamples} disabled={busy || !workspace} className={btn}><Database className="h-3.5 w-3.5" />Load samples</button>}
+              {!demo && <button onClick={() => fileInput.current?.click()} disabled={busy || !workspace} className={btn}><FileUp className="h-3.5 w-3.5" />Upload</button>}
               <input ref={fileInput} type="file" accept=".md,.markdown,.txt,.rst" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} aria-label="Upload file" />
-              <button onClick={() => setIngestOpen(true)} disabled={!workspace} className="flex items-center gap-2 rounded-full bg-clay px-4 py-2 text-[13px] font-medium text-paper-card hover:bg-ink disabled:opacity-50"><Plus className="h-3.5 w-3.5" />New note</button>
+              {!demo && <button onClick={() => setIngestOpen(true)} disabled={!workspace} className="flex items-center gap-2 rounded-full bg-clay px-4 py-2 text-[13px] font-medium text-paper-card hover:bg-ink disabled:opacity-50"><Plus className="h-3.5 w-3.5" />New note</button>}
             </div>
           </header>
 
           <div className="px-6 pb-16 md:px-10">
+            {demo && (
+              <p role="note" className="mb-6 rounded border border-rule bg-paper-card px-3 py-2 text-sm text-ink-soft">
+                <b className="font-medium text-ink">Read-only demo</b> with sample engineering notes. Answers are extractive (no LLM key on this server). Clone the repo to add your own notes.
+              </p>
+            )}
             {notice && (
               <div role={notice.error ? "alert" : "status"} className={`mb-6 flex items-center gap-2 rounded border px-3 py-2 text-sm ${notice.error ? "border-clay/40 bg-clay-soft text-clay" : "border-moss/30 bg-moss-soft text-moss"}`}>
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}{notice.text}
@@ -138,7 +145,7 @@ export function Dashboard() {
                 <div className="mb-8 flex border-b border-rule pb-6">
                   <Stat label="Notes" value={stats.documents} /><Stat label="Passages" value={stats.chunks} /><Stat label="Memories" value={stats.memories} />
                 </div>
-                <KnowledgePanel documents={documents} memories={memories} onDelete={(id) => workspace && void run(async () => { await api.remove(workspace.id, id); setNotice({ text: "Note deleted." }); })} />
+                <KnowledgePanel documents={documents} memories={memories} onDelete={demo ? undefined : (id) => workspace && void run(async () => { await api.remove(workspace.id, id); setNotice({ text: "Note deleted." }); })} />
               </div>
             </div>
           </div>

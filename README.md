@@ -48,6 +48,14 @@ cd backend && ruff check . && ruff format --check . && pytest -q
 npm run typecheck && npm test && npm run build
 ```
 
+## Deploy a read-only demo
+
+No secrets needed. With `DEMO_MODE=true` the server preloads the sample notes, blocks every write (add, upload, delete) and answers in extractive mode.
+
+1. **API on Render:** New > Blueprint > this repo (uses [`render.yaml`](render.yaml)). Set `CORS_ORIGINS` to your web URL.
+2. **Web on Vercel:** import the repo, framework Next.js, set `NEXT_PUBLIC_API_BASE=https://<your-render-url>/api`.
+3. Free-tier storage is ephemeral and the API sleeps when idle; the samples reload on every start.
+
 ## Stack
 
 FastAPI, SQLAlchemy, Pydantic · Anthropic / OpenAI SDKs · Next.js 15, React 19, TypeScript, Tailwind · pytest, Vitest, Ruff, GitHub Actions.

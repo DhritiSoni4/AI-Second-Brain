@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import router
+from app.api.routes import ingest_samples, router
 from app.core.config import get_settings
 from app.db.session import Base, SessionLocal, engine
 from app.models.models import Workspace
@@ -14,9 +14,13 @@ async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
-        if not db.query(Workspace).first():
-            db.add(Workspace(name="Forge AI"))
+        workspace = db.query(Workspace).first()
+        if not workspace:
+            workspace = Workspace(name="Forge AI")
+            db.add(workspace)
             db.commit()
+        if get_settings().demo_mode:
+            ingest_samples(db, workspace.id)
     finally:
         db.close()
     yield

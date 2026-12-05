@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.models import ChatMessage, Chunk, Document, Memory, Workspace
 from app.schemas.api import (
@@ -24,6 +25,12 @@ from app.services.context import build_context
 from app.services.memory import extract_memories
 from app.services.retrieval import search_chunks
 
+
+def writes_allowed() -> None:
+    if get_settings().demo_mode:
+        raise HTTPException(403, "This is a read-only demo. Run Orbit locally to add or delete notes.")
+
+
 router = APIRouter(prefix="/api")
 MAX_UPLOAD_BYTES = 1_000_000
 TEXT_SUFFIXES = (".md", ".markdown", ".txt", ".rst")
@@ -34,6 +41,11 @@ def workspace_or_404(db: Session, workspace_id: int) -> Workspace:
     if not workspace:
         raise HTTPException(404, "Workspace not found")
     return workspace
+
+
+def ingest_samples(db: Session, workspace_id: int) -> list[IngestResult]:
+    existing = set(db.scalars(select(Document.title).where(Document.workspace_id == workspace_id)).all())
+    return [_ingest(db, workspace_id, t, c, "sample") for t, c in SAMPLES if t not in existing]
 
 
 def _ingest(db: Session, workspace_id: int, title: str, content: str, source_type: str) -> IngestResult:
@@ -55,12 +67,19 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@router.get("/config")
+def public_config() -> dict[str, bool]:
+    return {"demo": get_settings().demo_mode}
+
+
 @router.get("/workspaces", response_model=list[WorkspaceOut])
 def list_workspaces(db: Session = Depends(get_db)) -> list[Workspace]:
     return list(db.scalars(select(Workspace).order_by(Workspace.created_at)).all())
 
 
-@router.post("/workspaces", response_model=WorkspaceOut, status_code=201)
+@router.post(
+    "/workspaces", response_model=WorkspaceOut, status_code=201, dependencies=[Depends(writes_allowed)]
+)
 def create_workspace(payload: WorkspaceCreate, db: Session = Depends(get_db)) -> Workspace:
     if db.scalar(select(Workspace).where(Workspace.name == payload.name)):
         raise HTTPException(409, "A workspace with that name already exists")
@@ -71,13 +90,23 @@ def create_workspace(payload: WorkspaceCreate, db: Session = Depends(get_db)) ->
     return workspace
 
 
-@router.post("/workspaces/{workspace_id}/documents", response_model=IngestResult, status_code=201)
+@router.post(
+    "/workspaces/{workspace_id}/documents",
+    response_model=IngestResult,
+    status_code=201,
+    dependencies=[Depends(writes_allowed)],
+)
 def ingest_document(workspace_id: int, payload: IngestRequest, db: Session = Depends(get_db)) -> IngestResult:
     workspace_or_404(db, workspace_id)
     return _ingest(db, workspace_id, payload.title, payload.content, payload.source_type)
 
 
-@router.post("/workspaces/{workspace_id}/upload", response_model=IngestResult, status_code=201)
+@router.post(
+    "/workspaces/{workspace_id}/upload",
+    response_model=IngestResult,
+    status_code=201,
+    dependencies=[Depends(writes_allowed)],
+)
 async def upload_document(workspace_id: int, file: UploadFile, db: Session = Depends(get_db)) -> IngestResult:
     workspace_or_404(db, workspace_id)
     name = file.filename or "upload.txt"
@@ -95,11 +124,15 @@ async def upload_document(workspace_id: int, file: UploadFile, db: Session = Dep
     return _ingest(db, workspace_id, name, content, "upload")
 
 
-@router.post("/workspaces/{workspace_id}/seed", response_model=list[IngestResult], status_code=201)
+@router.post(
+    "/workspaces/{workspace_id}/seed",
+    response_model=list[IngestResult],
+    status_code=201,
+    dependencies=[Depends(writes_allowed)],
+)
 def seed_samples(workspace_id: int, db: Session = Depends(get_db)) -> list[IngestResult]:
     workspace_or_404(db, workspace_id)
-    existing = set(db.scalars(select(Document.title).where(Document.workspace_id == workspace_id)).all())
-    return [_ingest(db, workspace_id, t, c, "sample") for t, c in SAMPLES if t not in existing]
+    return ingest_samples(db, workspace_id)
 
 
 @router.get("/workspaces/{workspace_id}/documents", response_model=list[DocumentOut])
@@ -109,7 +142,11 @@ def list_documents(workspace_id: int, db: Session = Depends(get_db)) -> list[Doc
     return list(db.scalars(stmt).all())
 
 
-@router.delete("/workspaces/{workspace_id}/documents/{document_id}", status_code=204)
+@router.delete(
+    "/workspaces/{workspace_id}/documents/{document_id}",
+    status_code=204,
+    dependencies=[Depends(writes_allowed)],
+)
 def delete_document(workspace_id: int, document_id: int, db: Session = Depends(get_db)) -> None:
     document = db.get(Document, document_id)
     if not document or document.workspace_id != workspace_id:

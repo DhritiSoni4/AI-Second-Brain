@@ -32,6 +32,7 @@ const json = (body: unknown): RequestInit => ({
 });
 
 export const api = {
+  config: () => call<{ demo: boolean }>("/config"),
   workspaces: () => call<Workspace[]>("/workspaces"),
   createWorkspace: (name: string) => call<Workspace>("/workspaces", json({ name })),
   stats: (id: number) => call<Stats>(`/workspaces/${id}/stats`),
