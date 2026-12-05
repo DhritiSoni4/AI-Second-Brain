@@ -11,7 +11,7 @@ body { margin: 0; background: #09090b; color: #f4f4f5; font-family: Manrope, Ari
 button, input { font: inherit; }
 button { cursor: pointer; }
 
-.grain { background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E"); }
+.grain { background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E"); }
 .panel { background: rgba(24,24,27,.72); border: 1px solid rgba(255,255,255,.075); box-shadow: 0 18px 50px rgba(0,0,0,.18); }
 .mono { font-family: "DM Mono", monospace; }
 .fade-up { animation: fade-up .55s cubic-bezier(.22,.61,.36,1) both; }

@@ -1,318 +1,58 @@
-# 🪐 Orbit
-### AI Second Brain for Developers
+# Orbit: AI second brain for developers
 
-> **Remember every project. Search every decision. Chat with your knowledge.**
+[![CI](https://github.com/DhritiSoni4/AI-Second-Brain/actions/workflows/ci.yml/badge.svg)](https://github.com/DhritiSoni4/AI-Second-Brain/actions/workflows/ci.yml)
 
-Orbit is an AI-powered knowledge workspace that gives developers a persistent memory across projects.
+Notes, decision records and docs go in. Questions come out as **answers that cite the sources they were built from**. Orbit is a small, readable RAG pipeline: ingestion, structure-aware chunking, BM25 retrieval, context building with a budget, and citation-checked answer generation.
 
-Instead of repeatedly searching through documentation, notes, architecture decisions, and conversations, Orbit retrieves the most relevant context using Retrieval-Augmented Generation (RAG) and generates grounded answers with transparent citations.
-
-Built to explore production AI engineering, Orbit demonstrates modern techniques such as long-term memory, semantic retrieval, context engineering, document ingestion, and modular AI system design.
-
----
-
-## Demo
-
-> 🚧 Coming Soon
-
-- Dashboard
-- Knowledge Ingestion
-- AI Chat
-- Semantic Search
-- Citations
-
----
-
-# Why Orbit?
-
-Large Language Models are powerful.
-
-But they forget.
-
-Every new conversation starts with an empty context window.
-
-Orbit changes that.
-
-It continuously builds a searchable knowledge base from your work so the AI can answer questions using your own information rather than generic internet knowledge.
-
-Instead of asking
-
-> "What authentication system did we choose?"
-
-and manually finding the answer...
-
-Orbit retrieves the exact discussion, builds an optimized context window, and responds with citations pointing to the original source.
-
----
-
-# Features
-
-## 🧠 Persistent Memory
-
-Store project knowledge permanently.
-
-- Architecture notes
-- Technical decisions
-- Documentation
-- Conversations
-- Developer preferences
-
----
-
-## 📚 Retrieval-Augmented Generation
-
-A complete RAG pipeline:
+## What it does
 
 ```text
-Knowledge
-
-↓
-
-Chunking
-
-↓
-
-Indexing
-
-↓
-
-Retrieval
-
-↓
-
-Context Building
-
-↓
-
-LLM
-
-↓
-
-Grounded Response
+upload / paste ─► chunk (by heading + paragraph) ─► store (SQLAlchemy)
+question ─► BM25 rank ─► context builder (dedupe, per-source cap, char budget)
+        ─► LLM (Claude or OpenAI, or extractive fallback) ─► citation check ─► answer + sources
 ```
 
-Only the most relevant information is sent to the model.
+- **Chunking** ([`chunker.py`](backend/app/services/chunker.py)): never crosses a markdown heading, packs paragraphs up to a size limit, splits oversized paragraphs with overlap. The heading is stored with the chunk and shown in citations.
+- **Retrieval** ([`retrieval.py`](backend/app/services/retrieval.py)): Okapi BM25 written from scratch, with stopword removal. The heading is indexed together with the body.
+- **Context building** ([`context.py`](backend/app/services/context.py)): drops duplicate chunks, caps how many come from one document, stops at a character budget and numbers the survivors `[1]`, `[2]`...
+- **Answers** ([`answer.py`](backend/app/services/answer.py)): Claude (if `ANTHROPIC_API_KEY`) or OpenAI (if `OPENAI_API_KEY`) must cite sources by number. Any `[n]` that points at a source that was not retrieved is stripped and reported. With no key, an **extractive mode** returns the top passages with their citations, and the UI labels the answer as such.
+- **Memories** ([`memory.py`](backend/app/services/memory.py)): a deterministic extractor stores explicit decisions ("Decision: ...", "we decided to ...") and stated preferences.
+- **UI**: Next.js dashboard with workspaces, cited chat (clickable `[n]` chips linked to the retrieved passages), ⌘K search, sample loader, file upload (`.md`, `.txt`, `.rst`), document delete and a memories panel.
 
----
+## Honest limits
 
-## 🔍 Semantic Search
+- Retrieval is **lexical** (BM25). It will miss paraphrases with no shared words. There are no embeddings or vector store; a dense or hybrid retriever is the obvious next step.
+- No streaming responses, authentication or background workers yet. Workspaces are not access-controlled.
+- Only plain-text formats are ingested (no PDF/DOCX).
+- The citation check validates that cited numbers exist, not that the sentence is faithful to the source.
 
-Search naturally.
-
-```
-How does authentication work?
-
-Where did we discuss Docker?
-
-Explain our API architecture.
-
-Why did we migrate to PostgreSQL?
-```
-
-No exact keyword matching required.
-
----
-
-## 💬 AI Workspace
-
-Modern AI chat interface featuring
-
-- Streaming responses
-- Markdown
-- Code highlighting
-- Conversation history
-- Transparent citations
-
----
-
-## 📄 Knowledge Ingestion
-
-Current
-
-- Markdown
-- Notes
-- Plain text
-
-Roadmap
-
-- PDF
-- DOCX
-- GitHub repositories
-- Web pages
-
----
-
-## 📖 Citation-Based Answers
-
-Every response includes the retrieved context used by the model.
-
-Instead of simply trusting the AI, users can verify exactly where every answer originated.
-
----
-
-## ⚙ Modular Architecture
-
-Orbit separates every stage of the AI pipeline.
-
-```text
-Frontend
-
-↓
-
-API
-
-↓
-
-Document Processing
-
-↓
-
-Memory
-
-↓
-
-Retrieval
-
-↓
-
-Context Builder
-
-↓
-
-LLM
-
-↓
-
-Answer
-```
-
-Each component can evolve independently without affecting the rest of the system.
-
----
-
-# Tech Stack
-
-### Frontend
-
-- Next.js 15
-- React 19
-- TypeScript
-- Tailwind CSS
-
-### Backend
-
-- FastAPI
-- Python
-- SQLAlchemy
-- Alembic
-
-### AI
-
-- OpenAI
-- RAG
-- Context Engineering
-
-### Database
-
-Development
-
-- SQLite
-
-Production
-
-- PostgreSQL
-- pgvector
-
----
-
-# Repository Structure
-
-```text
-backend/
-    api/
-    services/
-    models/
-    schemas/
-    db/
-    tests/
-
-frontend/
-    app/
-    components/
-    hooks/
-    lib/
-    types/
-```
-
----
-
-# Local Development
-
-Backend
+## Run it
 
 ```bash
-cd backend
+# backend (SQLite by default)
+cd backend && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env            # optional: add ANTHROPIC_API_KEY or OPENAI_API_KEY
+uvicorn app.main:app --reload   # http://localhost:8000/docs
 
-python3 -m venv .venv
-source .venv/bin/activate
-
-pip install -r requirements.txt
-
-uvicorn app.main:app --reload
+# frontend
+npm install && npm run dev      # http://localhost:3000
 ```
 
-Frontend
+Open the dashboard, click **Load samples**, then ask "Why did we choose Clerk?". Or `docker compose up --build`.
+
+Checks (same as CI):
 
 ```bash
-npm install
-
-npm run dev
+cd backend && ruff check . && ruff format --check . && pytest -q
+npm run typecheck && npm test && npm run build
 ```
 
----
+## Stack
 
-# Engineering Highlights
+FastAPI, SQLAlchemy, Pydantic · Anthropic / OpenAI SDKs · Next.js 15, React 19, TypeScript, Tailwind · pytest, Vitest, Ruff, GitHub Actions.
 
-Orbit demonstrates practical experience with
+## Roadmap
 
-- Retrieval-Augmented Generation (RAG)
-- Context Engineering
-- Long-Term Memory Systems
-- AI Search Pipelines
-- Document Chunking
-- FastAPI
-- Next.js
-- SQLAlchemy
-- Service-Oriented Architecture
-- Modular Backend Design
-
----
-
-# Future Work
-
-- OpenAI Embeddings
-- PostgreSQL + pgvector
-- Hybrid Retrieval
-- GitHub Integration
-- Background Workers
-- Streaming
-- Authentication
-- Multi-workspace Collaboration
-- MCP Support
-- Local LLMs
-
----
-
-# Why I Built This
-
-Most AI applications simply wrap an LLM API.
-
-Orbit focuses on everything around the model—the systems that make AI applications reliable, scalable, and useful.
-
-The project explores how modern AI products manage knowledge, retrieve context efficiently, and generate trustworthy responses grounded in user data.
-
----
-
-## License
-
-MIT
+- Embeddings with pgvector and hybrid (BM25 + dense) retrieval, evaluated against BM25 alone
+- Streaming answers, PDF/DOCX/GitHub ingestion, authentication

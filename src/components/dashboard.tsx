@@ -1,67 +1,176 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { ArrowUpRight, BookOpen, Bot, CheckCircle2, FileText, FolderGit2, LayoutGrid, Loader2, Plus, Search, Send, Sparkles, Upload, X } from "lucide-react";
+import { CheckCircle2, Database, FileUp, Loader2, Plus, Search, Sparkles, Upload, X } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiError, type DocumentItem, type Memory, type SearchHit, type Stats, type Workspace } from "@/lib/api";
+import { ChatPanel } from "./chat-panel";
+import { KnowledgePanel } from "./knowledge-panel";
+import { Metric, Modal } from "./ui";
 
-const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000/api";
-type Workspace = { id: number; name: string };
-type Stats = { documents: number; chunks: number; memories: number; messages: number };
-type Citation = { title: string; excerpt: string; score: number };
-type Message = { role: "user" | "assistant"; text: string; citations?: Citation[] };
-
-function request(path: string, options?: RequestInit) {
-  return fetch(`${API}${path}`, { ...options, headers: { "Content-Type": "application/json", ...options?.headers } });
-}
+const EMPTY: Stats = { documents: 0, chunks: 0, memories: 0, messages: 0 };
 
 export function Dashboard() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [stats, setStats] = useState<Stats>({ documents: 0, chunks: 0, memories: 0, messages: 0 });
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [question, setQuestion] = useState("");
-  const [search, setSearch] = useState("");
-  const [results, setResults] = useState<{ title: string; excerpt: string; score: number }[]>([]);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [stats, setStats] = useState<Stats>(EMPTY);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [ingestOpen, setIngestOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  const refreshStats = async (id: number) => {
-    const res = await request(`/workspaces/${id}/stats`);
-    if (res.ok) setStats(await res.json());
-  };
-  useEffect(() => { request("/workspaces").then(r => r.json()).then((items: Workspace[]) => { setWorkspaces(items); setWorkspace(items[0] ?? null); }).catch(() => setNotice("Orbit API is offline. Start the backend on port 8000.")); }, []);
-  useEffect(() => { if (workspace) { refreshStats(workspace.id); setMessages([]); } }, [workspace]);
+  const fail = (error: unknown) => setNotice({ text: error instanceof ApiError ? error.message : "Something went wrong.", error: true });
+
+  const refresh = useCallback(async (id: number) => {
+    try {
+      const [s, d, m] = await Promise.all([api.stats(id), api.documents(id), api.memories(id)]);
+      setStats(s);
+      setDocuments(d);
+      setMemories(m);
+    } catch (error) {
+      fail(error);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!workspace || search.trim().length < 2) return void setResults([]);
-    const timer = setTimeout(() => request(`/workspaces/${workspace.id}/search?q=${encodeURIComponent(search)}`).then(r => r.json()).then(setResults).catch(() => setResults([])), 200);
+    api.workspaces().then((items) => { setWorkspaces(items); setWorkspace(items[0] ?? null); }).catch(fail);
+  }, []);
+  useEffect(() => { if (workspace) void refresh(workspace.id); }, [workspace, refresh]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(true); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!workspace || query.trim().length < 2) { setHits([]); return; }
+    const timer = setTimeout(() => api.search(workspace.id, query).then(setHits).catch(() => setHits([])), 200);
     return () => clearTimeout(timer);
-  }, [search, workspace]);
+  }, [query, workspace]);
 
-  async function ask(event?: FormEvent, preset?: string) {
-    event?.preventDefault(); const text = preset ?? question.trim(); if (!workspace || !text || busy) return;
-    setMessages(old => [...old, { role: "user", text }]); setQuestion(""); setBusy(true);
-    try { const res = await request(`/workspaces/${workspace.id}/chat`, { method: "POST", body: JSON.stringify({ question: text }) }); const data = await res.json(); if (!res.ok) throw new Error(data.detail); setMessages(old => [...old, { role: "assistant", text: data.answer, citations: data.citations }]); refreshStats(workspace.id); }
-    catch { setNotice("Could not reach the backend. Check that FastAPI is running on port 8000."); }
-    finally { setBusy(false); }
-  }
-  async function ingest(event: FormEvent) {
-    event.preventDefault(); if (!workspace || !title.trim() || !content.trim()) return; setBusy(true);
-    try { const res = await request(`/workspaces/${workspace.id}/documents`, { method: "POST", body: JSON.stringify({ title, content, source_type: "note" }) }); if (!res.ok) throw new Error(); const data = await res.json(); setNotice(`Indexed ${data.chunks_created} chunk${data.chunks_created === 1 ? "" : "s"} and extracted ${data.memories_extracted} memory signals.`); setTitle(""); setContent(""); setIngestOpen(false); refreshStats(workspace.id); }
-    catch { setNotice("Ingestion failed. Ensure the API is running."); }
-    finally { setBusy(false); }
+  const indexed = (count: number, memoriesFound: number) =>
+    setNotice({ text: `Indexed ${count} chunk${count === 1 ? "" : "s"} and extracted ${memoriesFound} memor${memoriesFound === 1 ? "y" : "ies"}.` });
+
+  async function run(task: () => Promise<void>) {
+    if (!workspace) return;
+    setBusy(true);
+    try { await task(); await refresh(workspace.id); } catch (error) { fail(error); } finally { setBusy(false); }
   }
 
-  return <main className="grain min-h-screen bg-[#09090b] text-zinc-100"><div className="mx-auto flex min-h-screen max-w-[1480px]">
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-white/[.07] bg-[#101011]/85 px-3 py-5 md:flex"><div className="mb-9 flex items-center gap-2 px-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-violet-400 to-violet-700"><Sparkles className="h-4 w-4" /></span><span className="font-bold tracking-tight">orbit</span><span className="mono text-[9px] text-zinc-500">BETA</span></div><button onClick={() => setSearchOpen(true)} className="mb-5 flex items-center gap-2 rounded-lg border border-white/[.08] bg-white/[.035] px-2.5 py-2 text-xs text-zinc-500"><Search className="h-3.5 w-3.5" /><span className="flex-1 text-left">Search everything</span><kbd className="mono text-[9px]">⌘ K</kbd></button><p className="mono px-2 pb-2 text-[9px] tracking-widest text-zinc-600">WORKSPACES</p>{workspaces.map(item => <button key={item.id} onClick={() => setWorkspace(item)} className={`mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs ${workspace?.id === item.id ? "bg-white/[.09] text-white" : "text-zinc-500 hover:bg-white/[.04]"}`}><span className="grid h-5 w-5 place-items-center rounded bg-violet-500 text-[8px] font-bold">{item.name.slice(0, 2).toUpperCase()}</span>{item.name}</button>)}<button onClick={() => { const name = prompt("Workspace name"); if (name) request("/workspaces", { method: "POST", body: JSON.stringify({ name }) }).then(r => r.json()).then((w: Workspace) => { setWorkspaces(x => [...x, w]); setWorkspace(w); }); }} className="flex items-center gap-2 px-2 py-2 text-xs text-zinc-500"><Plus className="h-3.5 w-3.5" /> New workspace</button><p className="mono mt-6 px-2 pb-2 text-[9px] tracking-widest text-zinc-600">NAVIGATE</p>{[[LayoutGrid,"Overview"],[Bot,"Ask Orbit"],[BookOpen,"Knowledge"],[FolderGit2,"Repositories"]].map(([Icon,label]) => <div key={String(label)} className="flex items-center gap-2 px-2 py-2 text-xs text-zinc-500"><Icon className="h-4 w-4" />{String(label)}</div>)}</aside>
-    <section className="min-w-0 flex-1"><header className="flex h-16 items-center justify-between border-b border-white/[.07] px-5 md:px-8"><div className="text-xs text-zinc-500"><span>{workspace?.name ?? "Loading workspace"}</span><span className="mx-2">/</span><span className="text-zinc-300">Overview</span></div><button onClick={() => setIngestOpen(true)} className="flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-xs font-bold text-zinc-900"><Plus className="h-3.5 w-3.5" />Add knowledge</button></header><div className="mx-auto max-w-6xl px-5 py-9 md:px-8"><p className="mono text-[10px] tracking-[.18em] text-violet-400">PERSISTENT CONTEXT FOR DEVELOPERS</p><div className="mt-2 flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-bold tracking-[-.05em]">Your work, remembered.</h1><p className="mt-1 text-sm text-zinc-500">Ingest notes, retrieve context, and build on every decision.</p></div></div>{notice && <div className="mt-5 flex items-center gap-2 rounded-lg border border-violet-400/15 bg-violet-400/[.07] px-3 py-2 text-xs text-violet-200"><CheckCircle2 className="h-3.5 w-3.5" />{notice}<button onClick={() => setNotice("")} className="ml-auto"><X className="h-3.5 w-3.5" /></button></div>}
-      <div className="mt-8 grid gap-5 lg:grid-cols-[1.6fr_.8fr]"><div className="space-y-5"><section className="panel overflow-hidden rounded-xl p-5"><div className="mb-4 flex items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded bg-violet-500/15 text-violet-300"><Bot className="h-3.5 w-3.5" /></span><span className="text-sm font-semibold">Ask Orbit</span><span className="mono rounded bg-white/[.06] px-1.5 py-0.5 text-[9px] text-zinc-500">RAG ENABLED</span></div>{messages.length === 0 && <div><h2 className="max-w-xl text-xl font-semibold tracking-tight">Ask a question grounded in your <span className="text-violet-300">workspace knowledge.</span></h2><div className="mt-4 flex flex-wrap gap-2">{["How is authentication structured?", "What decisions have we made?", "Summarize the architecture"].map(q => <button key={q} onClick={() => ask(undefined, q)} className="rounded-full border border-white/[.09] px-3 py-1.5 text-[11px] text-zinc-400 hover:border-violet-400/40">{q}</button>)}</div></div>}{messages.length > 0 && <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">{messages.map((m,i) => <div key={i} className={m.role === "user" ? "ml-12 rounded-lg bg-white/[.07] px-3 py-2.5 text-xs text-zinc-300" : "mr-5 rounded-lg border border-violet-400/10 bg-violet-500/[.06] px-3 py-3 text-xs leading-relaxed text-zinc-200"}><div className="whitespace-pre-wrap">{m.text}</div>{m.citations?.length ? <div className="mt-3 border-t border-white/[.08] pt-2"><p className="mono text-[9px] tracking-wider text-zinc-500">RETRIEVED SOURCES</p>{m.citations.map((c,j) => <div key={j} className="mt-1.5 flex gap-2 text-[10px]"><FileText className="mt-0.5 h-3 w-3 shrink-0 text-violet-300"/><span><b className="font-medium text-violet-200">{c.title}</b><span className="text-zinc-500"> — {c.excerpt}</span></span></div>)}</div>}</div>)}{busy && <div className="flex items-center gap-2 text-xs text-violet-300"><Loader2 className="h-3.5 w-3.5 animate-spin" />Retrieving relevant context…</div>}</div>}<form onSubmit={ask} className="mt-5 flex rounded-lg border border-white/[.1] bg-[#0d0d0f] p-1.5 focus-within:border-violet-400/50"><input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask about your work..." className="h-8 min-w-0 flex-1 bg-transparent px-2 text-xs outline-none placeholder:text-zinc-600"/><button disabled={busy} className="grid h-8 w-8 place-items-center rounded-md bg-violet-500 disabled:opacity-50"><Send className="h-3.5 w-3.5" /></button></form><p className="mono mt-2 text-[9px] text-zinc-600">RETRIEVAL → CONTEXT → CITED ANSWER</p></section><section className="panel rounded-xl p-5"><div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold">Ingestion pipeline</h2><p className="mt-1 text-[11px] text-zinc-500">Turn source material into queryable context.</p></div><button onClick={() => setIngestOpen(true)} className="text-xs text-violet-300">Add source <ArrowUpRight className="inline h-3 w-3" /></button></div><div className="mt-5 grid grid-cols-4 gap-2 text-center text-[10px] text-zinc-500"><span className="rounded bg-white/[.04] p-2">Upload / paste</span><span className="rounded bg-white/[.04] p-2">Chunk</span><span className="rounded bg-white/[.04] p-2">Index</span><span className="rounded bg-violet-500/10 p-2 text-violet-300">Retrieve</span></div></section></div><div className="space-y-5"><section className="panel rounded-xl p-5"><h2 className="text-sm font-semibold">Knowledge health</h2><div className="mt-5 grid grid-cols-2 gap-3"><Metric label="Sources" value={stats.documents}/><Metric label="Chunks" value={stats.chunks}/><Metric label="Memories" value={stats.memories}/><Metric label="Chats" value={stats.messages}/></div><p className="mt-5 border-t border-white/[.07] pt-4 text-[11px] leading-relaxed text-zinc-500">Every source is chunked, stored persistently, and scoped to the selected workspace.</p></section><section className="panel rounded-xl p-5"><h2 className="text-sm font-semibold">Make it useful</h2><ol className="mt-4 space-y-3 text-xs text-zinc-400"><li className="flex gap-2"><span className="text-violet-300">01</span> Paste an architecture note or README.</li><li className="flex gap-2"><span className="text-violet-300">02</span> Ask a question using its terminology.</li><li className="flex gap-2"><span className="text-violet-300">03</span> Inspect the cited retrieval context.</li></ol></section></div></div></div></section></div>
-    {ingestOpen && <Modal title="Add knowledge" close={() => setIngestOpen(false)}><form onSubmit={ingest} className="space-y-4"><label className="block text-xs text-zinc-400">Title<input value={title} onChange={e => setTitle(e.target.value)} placeholder="Architecture decision record" className="mt-1.5 w-full rounded-lg border border-white/[.1] bg-black/20 px-3 py-2 text-sm outline-none focus:border-violet-400/50" /></label><label className="block text-xs text-zinc-400">Source content<textarea value={content} onChange={e => setContent(e.target.value)} placeholder="Paste a README, meeting notes, decision record, or code documentation…" rows={9} className="mt-1.5 w-full resize-none rounded-lg border border-white/[.1] bg-black/20 px-3 py-2 text-sm outline-none focus:border-violet-400/50" /></label><button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-500 py-2.5 text-xs font-bold disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4"/>}Index knowledge</button></form></Modal>}
-    {searchOpen && <Modal title="Search workspace" close={() => setSearchOpen(false)}><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-500"/><input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search concepts, decisions, docs…" className="w-full rounded-lg border border-white/[.1] bg-black/20 py-2.5 pl-9 pr-3 text-sm outline-none" /></div><div className="mt-3 max-h-72 space-y-2 overflow-y-auto">{results.map((r,i) => <div key={i} className="rounded-lg border border-white/[.06] p-3"><p className="text-xs font-medium text-violet-200">{r.title}</p><p className="mt-1 text-[11px] leading-relaxed text-zinc-500">{r.excerpt}</p></div>)}{search.length > 1 && !results.length && <p className="py-6 text-center text-xs text-zinc-500">No retrieval matches yet.</p>}</div></Modal>}
-  </main>;
+  const ingest = (event: FormEvent) => {
+    event.preventDefault();
+    if (!workspace || !title.trim() || !content.trim()) return;
+    void run(async () => {
+      const r = await api.ingest(workspace.id, title.trim(), content);
+      indexed(r.chunks_created, r.memories_extracted);
+      setTitle(""); setContent(""); setIngestOpen(false);
+    });
+  };
+  const upload = (file: File | undefined) => {
+    if (!workspace || !file) return;
+    void run(async () => { const r = await api.upload(workspace.id, file); indexed(r.chunks_created, r.memories_extracted); });
+  };
+  const loadSamples = () => {
+    if (!workspace) return;
+    void run(async () => {
+      const r = await api.seed(workspace.id);
+      setNotice({ text: r.length ? `Loaded ${r.length} sample documents.` : "Sample documents are already loaded." });
+    });
+  };
+  const createWorkspace = () => {
+    const name = prompt("Workspace name")?.trim();
+    if (!name) return;
+    api.createWorkspace(name).then((w) => { setWorkspaces((x) => [...x, w]); setWorkspace(w); }).catch(fail);
+  };
+
+  return (
+    <main className="grain min-h-screen bg-[#09090b] text-zinc-100">
+      <div className="mx-auto flex min-h-screen max-w-[1480px]">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-white/[.07] bg-[#101011]/85 px-3 py-5 md:flex">
+          <div className="mb-9 flex items-center gap-2 px-2">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-violet-400 to-violet-700"><Sparkles className="h-4 w-4" /></span>
+            <span className="font-bold tracking-tight">orbit</span>
+          </div>
+          <button onClick={() => setSearchOpen(true)} className="mb-5 flex items-center gap-2 rounded-lg border border-white/[.08] bg-white/[.035] px-2.5 py-2 text-xs text-zinc-500">
+            <Search className="h-3.5 w-3.5" /><span className="flex-1 text-left">Search everything</span><kbd className="mono text-[9px]">⌘ K</kbd>
+          </button>
+          <p className="mono px-2 pb-2 text-[9px] tracking-widest text-zinc-600">WORKSPACES</p>
+          {workspaces.map((item) => (
+            <button key={item.id} onClick={() => setWorkspace(item)} className={`mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs ${workspace?.id === item.id ? "bg-white/[.09] text-white" : "text-zinc-500 hover:bg-white/[.04]"}`}>
+              <span className="grid h-5 w-5 place-items-center rounded bg-violet-500 text-[8px] font-bold">{item.name.slice(0, 2).toUpperCase()}</span>{item.name}
+            </button>
+          ))}
+          <button onClick={createWorkspace} className="flex items-center gap-2 px-2 py-2 text-xs text-zinc-500"><Plus className="h-3.5 w-3.5" /> New workspace</button>
+          <div className="mt-auto rounded-lg border border-white/[.07] p-3 text-[11px] leading-relaxed text-zinc-500">
+            Retrieval is BM25 keyword ranking over your chunks. Every answer lists the sources it was built from.
+          </div>
+        </aside>
+
+        <section className="min-w-0 flex-1">
+          <header className="flex h-16 items-center justify-between border-b border-white/[.07] px-5 md:px-8">
+            <div className="text-xs text-zinc-500"><span>{workspace?.name ?? "Loading workspace"}</span><span className="mx-2">/</span><span className="text-zinc-300">Overview</span></div>
+            <div className="flex items-center gap-2">
+              <button onClick={loadSamples} disabled={busy || !workspace} className="flex items-center gap-2 rounded-lg border border-white/[.1] px-3 py-2 text-xs text-zinc-300 disabled:opacity-50"><Database className="h-3.5 w-3.5" />Load samples</button>
+              <button onClick={() => fileInput.current?.click()} disabled={busy || !workspace} className="flex items-center gap-2 rounded-lg border border-white/[.1] px-3 py-2 text-xs text-zinc-300 disabled:opacity-50"><FileUp className="h-3.5 w-3.5" />Upload .md/.txt</button>
+              <input ref={fileInput} type="file" accept=".md,.markdown,.txt,.rst" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} aria-label="Upload file" />
+              <button onClick={() => setIngestOpen(true)} disabled={!workspace} className="flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-xs font-bold text-zinc-900 disabled:opacity-50"><Plus className="h-3.5 w-3.5" />Add note</button>
+            </div>
+          </header>
+
+          <div className="mx-auto max-w-6xl px-5 py-9 md:px-8">
+            <p className="mono text-[10px] tracking-[.18em] text-violet-400">PERSISTENT CONTEXT FOR DEVELOPERS</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-[-.05em]">Your work, remembered.</h1>
+            <p className="mt-1 text-sm text-zinc-500">Ingest notes, retrieve context, and get answers you can trace to a source.</p>
+            {notice && (
+              <div role={notice.error ? "alert" : "status"} className={`mt-5 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${notice.error ? "border-rose-400/30 bg-rose-400/[.07] text-rose-200" : "border-violet-400/15 bg-violet-400/[.07] text-violet-200"}`}>
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}{notice.text}
+                <button onClick={() => setNotice(null)} className="ml-auto" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
+              </div>
+            )}
+            <div className="mt-8 grid gap-5 lg:grid-cols-[1.6fr_.9fr]">
+              {workspace && <ChatPanel key={workspace.id} workspaceId={workspace.id} hasKnowledge={stats.chunks > 0} onAsked={() => void refresh(workspace.id)} />}
+              <div className="space-y-5">
+                <section className="panel rounded-xl p-5">
+                  <h2 className="text-sm font-semibold">Knowledge health</h2>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <Metric label="Sources" value={stats.documents} /><Metric label="Chunks" value={stats.chunks} />
+                    <Metric label="Memories" value={stats.memories} /><Metric label="Messages" value={stats.messages} />
+                  </div>
+                </section>
+                <KnowledgePanel documents={documents} memories={memories} onDelete={(id) => workspace && void run(async () => { await api.remove(workspace.id, id); setNotice({ text: "Source deleted." }); })} />
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {ingestOpen && (
+        <Modal title="Add a note" close={() => setIngestOpen(false)}>
+          <form onSubmit={ingest} className="space-y-4">
+            <label className="block text-xs text-zinc-400">Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Architecture decision record" className="mt-1.5 w-full rounded-lg border border-white/[.1] bg-black/20 px-3 py-2 text-sm outline-none focus:border-violet-400/50" /></label>
+            <label className="block text-xs text-zinc-400">Content (markdown headings are used to split chunks)<textarea value={content} onChange={(e) => setContent(e.target.value)} rows={9} placeholder="Paste a README, meeting notes or decision record…" className="mt-1.5 w-full resize-none rounded-lg border border-white/[.1] bg-black/20 px-3 py-2 text-sm outline-none focus:border-violet-400/50" /></label>
+            <button disabled={busy || !title.trim() || !content.trim()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-500 py-2.5 text-xs font-bold disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Index note</button>
+          </form>
+        </Modal>
+      )}
+      {searchOpen && (
+        <Modal title="Search workspace" close={() => setSearchOpen(false)}>
+          <div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-500" /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search decisions, docs, concepts…" className="w-full rounded-lg border border-white/[.1] bg-black/20 py-2.5 pl-9 pr-3 text-sm outline-none" /></div>
+          <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+            {hits.map((h, i) => (
+              <div key={i} className="rounded-lg border border-white/[.06] p-3"><p className="text-xs font-medium text-violet-200">{h.title}{h.heading ? ` › ${h.heading}` : ""}</p><p className="mt-1 text-[11px] leading-relaxed text-zinc-500">{h.excerpt}</p></div>
+            ))}
+            {query.trim().length > 1 && !hits.length && <p className="py-6 text-center text-xs text-zinc-500">No keyword matches in this workspace.</p>}
+          </div>
+        </Modal>
+      )}
+    </main>
+  );
 }
-
-function Metric({label, value}:{label:string; value:number}) { return <div className="rounded-lg border border-white/[.07] bg-white/[.025] p-3"><p className="text-lg font-bold tracking-tight">{value}</p><p className="mono mt-1 text-[8px] uppercase tracking-wider text-zinc-600">{label}</p></div>; }
-function Modal({title, close, children}:{title:string; close:()=>void; children:React.ReactNode}) { return <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm"><div className="w-full max-w-lg rounded-xl border border-white/[.12] bg-[#18181b] p-5 shadow-2xl"><div className="mb-5 flex items-center justify-between"><h2 className="text-sm font-semibold">{title}</h2><button onClick={close}><X className="h-4 w-4 text-zinc-500" /></button></div>{children}</div></div>; }

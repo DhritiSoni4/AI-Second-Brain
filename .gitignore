@@ -27,3 +27,7 @@ backend/__pycache__/
 backend/**/*.pyc
 backend/orbit.db
 backend/.env
+
+backend/.pytest_cache/
+backend/.ruff_cache/
+*.tsbuildinfo
