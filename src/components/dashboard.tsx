@@ -1,11 +1,11 @@
 "use client";
 
-import { CheckCircle2, Database, FileUp, Loader2, Plus, Search, Sparkles, Upload, X } from "lucide-react";
+import { CheckCircle2, Database, FileUp, Loader2, Plus, Search, Upload, X } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type DocumentItem, type Memory, type SearchHit, type Stats, type Workspace } from "@/lib/api";
 import { ChatPanel } from "./chat-panel";
 import { KnowledgePanel } from "./knowledge-panel";
-import { Metric, Modal } from "./ui";
+import { field, Modal, Stat } from "./ui";
 
 const EMPTY: Stats = { documents: 0, chunks: 0, memories: 0, messages: 0 };
 
@@ -90,61 +90,55 @@ export function Dashboard() {
     api.createWorkspace(name).then((w) => { setWorkspaces((x) => [...x, w]); setWorkspace(w); }).catch(fail);
   };
 
+  const btn = "flex items-center gap-2 rounded-full border border-rule bg-paper-card px-3.5 py-2 text-[13px] text-ink-soft hover:border-ink hover:text-ink disabled:opacity-50";
   return (
-    <main className="grain min-h-screen bg-[#09090b] text-zinc-100">
-      <div className="mx-auto flex min-h-screen max-w-[1480px]">
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-white/[.07] bg-[#101011]/85 px-3 py-5 md:flex">
-          <div className="mb-9 flex items-center gap-2 px-2">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-violet-400 to-violet-700"><Sparkles className="h-4 w-4" /></span>
-            <span className="font-bold tracking-tight">orbit</span>
+    <main className="min-h-screen bg-paper text-ink">
+      <div className="mx-auto flex min-h-screen max-w-[1400px]">
+        <aside className="hidden w-56 shrink-0 flex-col border-r border-rule bg-paper-deep/60 px-5 py-7 md:flex">
+          <div className="mb-10 flex items-baseline gap-1.5">
+            <span className="display text-2xl italic">Orbit</span>
+            <span className="mono text-[9px] uppercase tracking-widest text-ink-faint">notes</span>
           </div>
-          <button onClick={() => setSearchOpen(true)} className="mb-5 flex items-center gap-2 rounded-lg border border-white/[.08] bg-white/[.035] px-2.5 py-2 text-xs text-zinc-500">
-            <Search className="h-3.5 w-3.5" /><span className="flex-1 text-left">Search everything</span><kbd className="mono text-[9px]">⌘ K</kbd>
+          <button onClick={() => setSearchOpen(true)} className="mb-8 flex items-center gap-2 border-b border-rule pb-2 text-sm text-ink-faint hover:text-ink">
+            <Search className="h-3.5 w-3.5" /><span className="flex-1 text-left">Search</span><kbd className="mono text-[9px]">⌘K</kbd>
           </button>
-          <p className="mono px-2 pb-2 text-[9px] tracking-widest text-zinc-600">WORKSPACES</p>
+          <p className="mono pb-2 text-[10px] uppercase tracking-[.16em] text-ink-faint">Notebooks</p>
           {workspaces.map((item) => (
-            <button key={item.id} onClick={() => setWorkspace(item)} className={`mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs ${workspace?.id === item.id ? "bg-white/[.09] text-white" : "text-zinc-500 hover:bg-white/[.04]"}`}>
-              <span className="grid h-5 w-5 place-items-center rounded bg-violet-500 text-[8px] font-bold">{item.name.slice(0, 2).toUpperCase()}</span>{item.name}
-            </button>
+            <button key={item.id} onClick={() => setWorkspace(item)} className={`mb-0.5 w-full rounded px-2 py-1.5 text-left text-sm ${workspace?.id === item.id ? "bg-paper-card font-medium shadow-[inset_2px_0_0_#b4492b]" : "text-ink-soft hover:bg-paper-card/60"}`}>{item.name}</button>
           ))}
-          <button onClick={createWorkspace} className="flex items-center gap-2 px-2 py-2 text-xs text-zinc-500"><Plus className="h-3.5 w-3.5" /> New workspace</button>
-          <div className="mt-auto rounded-lg border border-white/[.07] p-3 text-[11px] leading-relaxed text-zinc-500">
-            Retrieval is BM25 keyword ranking over your chunks. Every answer lists the sources it was built from.
-          </div>
+          <button onClick={createWorkspace} className="mt-1 flex items-center gap-1.5 px-2 py-1.5 text-sm text-ink-faint hover:text-clay"><Plus className="h-3.5 w-3.5" />New notebook</button>
+          <p className="mt-auto text-xs leading-relaxed text-ink-faint">
+            Retrieval is BM25 keyword ranking. Every answer shows the passages it came from.
+          </p>
         </aside>
 
         <section className="min-w-0 flex-1">
-          <header className="flex h-16 items-center justify-between border-b border-white/[.07] px-5 md:px-8">
-            <div className="text-xs text-zinc-500"><span>{workspace?.name ?? "Loading workspace"}</span><span className="mx-2">/</span><span className="text-zinc-300">Overview</span></div>
-            <div className="flex items-center gap-2">
-              <button onClick={loadSamples} disabled={busy || !workspace} className="flex items-center gap-2 rounded-lg border border-white/[.1] px-3 py-2 text-xs text-zinc-300 disabled:opacity-50"><Database className="h-3.5 w-3.5" />Load samples</button>
-              <button onClick={() => fileInput.current?.click()} disabled={busy || !workspace} className="flex items-center gap-2 rounded-lg border border-white/[.1] px-3 py-2 text-xs text-zinc-300 disabled:opacity-50"><FileUp className="h-3.5 w-3.5" />Upload .md/.txt</button>
+          <header className="flex flex-wrap items-center justify-between gap-3 px-6 py-5 md:px-10">
+            <p className="mono text-[11px] uppercase tracking-[.16em] text-ink-faint">{workspace?.name ?? "Loading"}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={loadSamples} disabled={busy || !workspace} className={btn}><Database className="h-3.5 w-3.5" />Load samples</button>
+              <button onClick={() => fileInput.current?.click()} disabled={busy || !workspace} className={btn}><FileUp className="h-3.5 w-3.5" />Upload</button>
               <input ref={fileInput} type="file" accept=".md,.markdown,.txt,.rst" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} aria-label="Upload file" />
-              <button onClick={() => setIngestOpen(true)} disabled={!workspace} className="flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-xs font-bold text-zinc-900 disabled:opacity-50"><Plus className="h-3.5 w-3.5" />Add note</button>
+              <button onClick={() => setIngestOpen(true)} disabled={!workspace} className="flex items-center gap-2 rounded-full bg-clay px-4 py-2 text-[13px] font-medium text-paper-card hover:bg-ink disabled:opacity-50"><Plus className="h-3.5 w-3.5" />New note</button>
             </div>
           </header>
 
-          <div className="mx-auto max-w-6xl px-5 py-9 md:px-8">
-            <p className="mono text-[10px] tracking-[.18em] text-violet-400">PERSISTENT CONTEXT FOR DEVELOPERS</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-[-.05em]">Your work, remembered.</h1>
-            <p className="mt-1 text-sm text-zinc-500">Ingest notes, retrieve context, and get answers you can trace to a source.</p>
+          <div className="px-6 pb-16 md:px-10">
             {notice && (
-              <div role={notice.error ? "alert" : "status"} className={`mt-5 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${notice.error ? "border-rose-400/30 bg-rose-400/[.07] text-rose-200" : "border-violet-400/15 bg-violet-400/[.07] text-violet-200"}`}>
+              <div role={notice.error ? "alert" : "status"} className={`mb-6 flex items-center gap-2 rounded border px-3 py-2 text-sm ${notice.error ? "border-clay/40 bg-clay-soft text-clay" : "border-moss/30 bg-moss-soft text-moss"}`}>
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}{notice.text}
                 <button onClick={() => setNotice(null)} className="ml-auto" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
               </div>
             )}
-            <div className="mt-8 grid gap-5 lg:grid-cols-[1.6fr_.9fr]">
-              {workspace && <ChatPanel key={workspace.id} workspaceId={workspace.id} hasKnowledge={stats.chunks > 0} onAsked={() => void refresh(workspace.id)} />}
-              <div className="space-y-5">
-                <section className="panel rounded-xl p-5">
-                  <h2 className="text-sm font-semibold">Knowledge health</h2>
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <Metric label="Sources" value={stats.documents} /><Metric label="Chunks" value={stats.chunks} />
-                    <Metric label="Memories" value={stats.memories} /><Metric label="Messages" value={stats.messages} />
-                  </div>
-                </section>
-                <KnowledgePanel documents={documents} memories={memories} onDelete={(id) => workspace && void run(async () => { await api.remove(workspace.id, id); setNotice({ text: "Source deleted." }); })} />
+            <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="pt-4">
+                {workspace && <ChatPanel key={workspace.id} workspaceId={workspace.id} hasKnowledge={stats.chunks > 0} onAsked={() => void refresh(workspace.id)} />}
+              </div>
+              <div className="lg:border-l lg:border-rule lg:pl-8">
+                <div className="mb-8 flex border-b border-rule pb-6">
+                  <Stat label="Notes" value={stats.documents} /><Stat label="Passages" value={stats.chunks} /><Stat label="Memories" value={stats.memories} />
+                </div>
+                <KnowledgePanel documents={documents} memories={memories} onDelete={(id) => workspace && void run(async () => { await api.remove(workspace.id, id); setNotice({ text: "Note deleted." }); })} />
               </div>
             </div>
           </div>
@@ -154,20 +148,20 @@ export function Dashboard() {
       {ingestOpen && (
         <Modal title="Add a note" close={() => setIngestOpen(false)}>
           <form onSubmit={ingest} className="space-y-4">
-            <label className="block text-xs text-zinc-400">Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Architecture decision record" className="mt-1.5 w-full rounded-lg border border-white/[.1] bg-black/20 px-3 py-2 text-sm outline-none focus:border-violet-400/50" /></label>
-            <label className="block text-xs text-zinc-400">Content (markdown headings are used to split chunks)<textarea value={content} onChange={(e) => setContent(e.target.value)} rows={9} placeholder="Paste a README, meeting notes or decision record…" className="mt-1.5 w-full resize-none rounded-lg border border-white/[.1] bg-black/20 px-3 py-2 text-sm outline-none focus:border-violet-400/50" /></label>
-            <button disabled={busy || !title.trim() || !content.trim()} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-500 py-2.5 text-xs font-bold disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Index note</button>
+            <label className="block text-sm text-ink-soft">Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Architecture decision record" className={field} /></label>
+            <label className="block text-sm text-ink-soft">Content (markdown headings are used to split chunks)<textarea value={content} onChange={(e) => setContent(e.target.value)} rows={9} placeholder="Paste a README, meeting notes or decision record…" className={`${field} resize-none`} /></label>
+            <button disabled={busy || !title.trim() || !content.trim()} className="flex w-full items-center justify-center gap-2 rounded-full bg-clay py-2.5 text-sm font-medium text-paper-card disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Index note</button>
           </form>
         </Modal>
       )}
       {searchOpen && (
         <Modal title="Search workspace" close={() => setSearchOpen(false)}>
-          <div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-500" /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search decisions, docs, concepts…" className="w-full rounded-lg border border-white/[.1] bg-black/20 py-2.5 pl-9 pr-3 text-sm outline-none" /></div>
+          <div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-ink-faint" /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search decisions, docs, concepts…" className={`${field} mt-0 pl-9`} /></div>
           <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
             {hits.map((h, i) => (
-              <div key={i} className="rounded-lg border border-white/[.06] p-3"><p className="text-xs font-medium text-violet-200">{h.title}{h.heading ? ` › ${h.heading}` : ""}</p><p className="mt-1 text-[11px] leading-relaxed text-zinc-500">{h.excerpt}</p></div>
+              <div key={i} className="rounded border border-rule p-3"><p className="text-sm font-medium text-clay">{h.title}{h.heading ? ` › ${h.heading}` : ""}</p><p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{h.excerpt}</p></div>
             ))}
-            {query.trim().length > 1 && !hits.length && <p className="py-6 text-center text-xs text-zinc-500">No keyword matches in this workspace.</p>}
+            {query.trim().length > 1 && !hits.length && <p className="py-6 text-center text-sm text-ink-faint">No keyword matches in this workspace.</p>}
           </div>
         </Modal>
       )}

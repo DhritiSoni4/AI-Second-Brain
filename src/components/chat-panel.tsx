@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, FileText, Loader2, Send } from "lucide-react";
+import { ArrowUp, Loader2 } from "lucide-react";
 import { FormEvent, useRef, useState } from "react";
 import { api, ApiError, type ChatResult } from "@/lib/api";
 import { MODE_LABEL, splitAnswer } from "@/lib/answer";
@@ -11,12 +11,12 @@ const SUGGESTIONS = ["Why did we choose Clerk?", "Why did we migrate to PostgreS
 
 function AnswerText({ result }: { result: ChatResult }) {
   return (
-    <p className="whitespace-pre-wrap leading-relaxed">
+    <p className="whitespace-pre-wrap text-[15px] leading-7 text-ink">
       {splitAnswer(result.answer).map((part, i) =>
         part.type === "text" ? (
           <span key={i}>{part.text}</span>
         ) : (
-          <a key={i} href={`#source-${part.number}`} className="mx-0.5 rounded bg-violet-400/20 px-1 text-[10px] font-semibold text-violet-200 no-underline">
+          <a key={i} href={`#source-${part.number}`} className="mono relative -top-1 mx-px rounded-sm bg-clay-soft px-1 text-[10px] font-medium text-clay no-underline hover:bg-clay hover:text-paper-card">
             {part.number}
           </a>
         ),
@@ -52,59 +52,59 @@ export function ChatPanel({ workspaceId, onAsked, hasKnowledge }: { workspaceId:
   }
 
   return (
-    <section className="panel rounded-xl p-5" aria-label="Ask Orbit">
-      <div className="mb-4 flex items-center gap-2">
-        <span className="grid h-6 w-6 place-items-center rounded bg-violet-500/15 text-violet-300"><Bot className="h-3.5 w-3.5" /></span>
-        <span className="text-sm font-semibold">Ask Orbit</span>
-        <span className="mono rounded bg-white/[.06] px-1.5 py-0.5 text-[9px] text-zinc-500">BM25 RETRIEVAL · CITED</span>
-      </div>
-
+    <section aria-label="Ask Orbit">
       {turns.length === 0 ? (
-        <div>
-          <h2 className="max-w-xl text-xl font-semibold tracking-tight">Ask a question grounded in your <span className="text-violet-300">workspace knowledge.</span></h2>
-          {!hasKnowledge && <p className="mt-2 text-xs text-amber-200/80">This workspace is empty. Load the sample knowledge or add a note first.</p>}
-          <div className="mt-4 flex flex-wrap gap-2">
+        <div className="fade-up">
+          <h2 className="display max-w-xl text-4xl leading-[1.1] md:text-5xl">
+            What did we decide, <em className="text-clay">and why?</em>
+          </h2>
+          <p className="mt-4 max-w-lg text-[15px] leading-7 text-ink-soft">
+            Ask in plain words. Orbit searches your notes, then answers with numbered footnotes you can check.
+          </p>
+          {!hasKnowledge && <p className="mt-3 text-sm text-clay">Your library is empty. Load the samples or add a note to begin.</p>}
+          <div className="mt-6 flex flex-wrap gap-2">
             {SUGGESTIONS.map((q) => (
-              <button key={q} onClick={() => ask(undefined, q)} className="rounded-full border border-white/[.09] px-3 py-1.5 text-[11px] text-zinc-400 hover:border-violet-400/40">{q}</button>
+              <button key={q} onClick={() => ask(undefined, q)} className="rounded-full border border-rule bg-paper-card px-4 py-2 text-sm text-ink-soft hover:border-clay hover:text-clay">{q}</button>
             ))}
           </div>
         </div>
       ) : (
-        <div className="max-h-[460px] space-y-4 overflow-y-auto pr-1">
+        <div className="space-y-10">
           {turns.map((turn, i) => (
-            <div key={i} className="space-y-2 text-xs">
-              <div className="ml-12 rounded-lg bg-white/[.07] px-3 py-2.5 text-zinc-300">{turn.question}</div>
-              {turn.error && <div role="alert" className="mr-5 rounded-lg border border-rose-400/30 bg-rose-400/[.06] px-3 py-2.5 text-rose-200">{turn.error}</div>}
+            <article key={i} className="fade-up">
+              <h3 className="display text-2xl leading-snug">{turn.question}</h3>
+              {turn.error && <p role="alert" className="mt-3 rounded border border-clay/40 bg-clay-soft px-3 py-2 text-sm text-clay">{turn.error}</p>}
               {turn.result && (
-                <div className="mr-5 rounded-lg border border-violet-400/10 bg-violet-500/[.06] px-3 py-3 text-zinc-200">
+                <div className="mt-4">
                   <AnswerText result={turn.result} />
-                  <p className="mono mt-2 text-[9px] text-zinc-500">ANSWERED BY {MODE_LABEL[turn.result.mode].toUpperCase()}</p>
+                  <p className="mono mt-3 text-[10px] uppercase tracking-[.12em] text-ink-faint">Answered by {MODE_LABEL[turn.result.mode]}</p>
                   {turn.result.citations.length > 0 && (
-                    <div className="mt-3 border-t border-white/[.08] pt-2">
-                      <p className="mono text-[9px] tracking-wider text-zinc-500">RETRIEVED SOURCES</p>
+                    <ol className="mt-5 space-y-3 border-t border-rule pt-4">
                       {turn.result.citations.map((c) => (
-                        <div key={c.chunk_id} id={`source-${c.number}`} className={`mt-1.5 flex gap-2 text-[10px] ${c.cited ? "" : "opacity-60"}`}>
-                          <FileText className="mt-0.5 h-3 w-3 shrink-0 text-violet-300" />
-                          <span>
-                            <b className="font-medium text-violet-200">[{c.number}] {c.title}{c.heading ? ` › ${c.heading}` : ""}</b>
-                            <span className="text-zinc-500"> — {c.excerpt}</span>
-                          </span>
-                        </div>
+                        <li key={c.chunk_id} id={`source-${c.number}`} className={`flex gap-3 scroll-mt-24 ${c.cited ? "" : "opacity-50"}`}>
+                          <span className="mono mt-0.5 text-[11px] text-clay">{c.number}</span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium">{c.title}{c.heading && <span className="font-normal text-ink-faint"> · {c.heading}</span>}</p>
+                            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">{c.excerpt}</p>
+                          </div>
+                        </li>
                       ))}
-                    </div>
+                    </ol>
                   )}
                 </div>
               )}
-            </div>
+              {!turn.result && !turn.error && busy && i === turns.length - 1 && (
+                <p className="mt-4 flex items-center gap-2 text-sm text-ink-soft"><Loader2 className="h-4 w-4 animate-spin text-clay" />Reading your notes…</p>
+              )}
+            </article>
           ))}
-          {busy && <div className="flex items-center gap-2 text-xs text-violet-300"><Loader2 className="h-3.5 w-3.5 animate-spin" />Retrieving relevant context…</div>}
           <div ref={end} />
         </div>
       )}
 
-      <form onSubmit={ask} className="mt-5 flex rounded-lg border border-white/[.1] bg-[#0d0d0f] p-1.5 focus-within:border-violet-400/50">
-        <input aria-label="Question" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask about your work..." className="h-8 min-w-0 flex-1 bg-transparent px-2 text-xs outline-none placeholder:text-zinc-600" />
-        <button disabled={busy} aria-label="Send" className="grid h-8 w-8 place-items-center rounded-md bg-violet-500 disabled:opacity-50"><Send className="h-3.5 w-3.5" /></button>
+      <form onSubmit={ask} className="mt-10 flex items-center rounded-full border border-ink/80 bg-paper-card py-1.5 pl-5 pr-1.5 shadow-[3px_3px_0_0_#1f1a14] focus-within:border-clay focus-within:shadow-[3px_3px_0_0_#b4492b]">
+        <input aria-label="Question" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask your notes anything…" className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-faint" />
+        <button disabled={busy} aria-label="Send" className="grid h-10 w-10 place-items-center rounded-full bg-ink text-paper disabled:opacity-40"><ArrowUp className="h-4 w-4" /></button>
       </form>
     </section>
   );
