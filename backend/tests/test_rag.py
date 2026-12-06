@@ -178,3 +178,29 @@ def test_hybrid_marks_hits_found_by_both_and_stores_vectors():
     hits = search_chunks(db, 1, "oauth token", embedder=FakeEmbedder())
     assert hits[0].title == "Auth" and hits[0].matched_by == "both"
     assert db.query(ChunkEmbedding).count() == 2  # embedded lazily, then cached
+
+
+def test_langchain_embedder_adapter_normalises_and_tags():
+    from langchain_core.embeddings import Embeddings
+
+    from app.services.embeddings import LangChainEmbedder
+
+    class Stub(Embeddings):
+        def embed_documents(self, texts):
+            return [[3.0, 4.0] for _ in texts]
+
+        def embed_query(self, text):
+            return [3.0, 4.0]
+
+    embedder = LangChainEmbedder(Stub(), "stub:v1")
+    vectors = embedder.embed(["a", "b"])
+    assert embedder.name == "stub:v1"
+    assert vectors.shape == (2, 2)
+    assert abs(float((vectors[0] ** 2).sum()) - 1.0) < 1e-6
+
+
+def test_oversized_paragraph_split_by_langchain_respects_size():
+    text = "word " * 400
+    pieces = chunk_document(text, size=200, overlap=40)
+    assert len(pieces) > 1
+    assert all(len(p.text) <= 200 for p in pieces)

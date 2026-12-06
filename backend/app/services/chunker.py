@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 
 
@@ -24,23 +26,8 @@ def _sections(text: str) -> list[tuple[str, str]]:
 
 
 def _split_long(paragraph: str, size: int, overlap: int) -> list[str]:
-    words = paragraph.split()
-    pieces, start = [], 0
-    while start < len(words):
-        end, length = start, 0
-        while end < len(words) and length + len(words[end]) + 1 <= size:
-            length += len(words[end]) + 1
-            end += 1
-        end = max(end, start + 1)
-        pieces.append(" ".join(words[start:end]))
-        if end >= len(words):
-            break
-        back, carried = end, 0
-        while back > start + 1 and carried < overlap:
-            back -= 1
-            carried += len(words[back]) + 1
-        start = back
-    return pieces
+    """Oversized paragraphs go through LangChain's recursive splitter (word boundaries)."""
+    return RecursiveCharacterTextSplitter(chunk_size=size, chunk_overlap=overlap).split_text(paragraph)
 
 
 def chunk_document(text: str, size: int = 700, overlap: int = 100) -> list[TextChunk]:

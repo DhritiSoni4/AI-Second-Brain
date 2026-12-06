@@ -1,9 +1,9 @@
 """Dense embeddings for semantic search.
 
-Two real backends and one off switch:
+Two real backends and one off switch, both exposed through LangChain's ``Embeddings`` interface:
 
 * ``local``  - BAAI/bge-small-en-v1.5 through fastembed (ONNX, CPU, no key; ``pip install fastembed``).
-* ``openai`` - text-embedding-3-small through the OpenAI API.
+* ``openai`` - text-embedding-3-small through the OpenAI API (``langchain-openai``).
 * ``none``   - lexical (BM25) search only.
 
 ``auto`` picks ``local`` if fastembed is installed, then ``openai`` if a key is set, else ``none``.
@@ -15,8 +15,8 @@ from __future__ import annotations
 import importlib.util
 from typing import Protocol
 
-import httpx
 import numpy as np
+from langchain_core.embeddings import Embeddings
 
 from app.core.config import get_settings
 
@@ -32,33 +32,34 @@ def _normalise(matrix: np.ndarray) -> np.ndarray:
     return (matrix / np.where(norms == 0, 1, norms)).astype(np.float32)
 
 
-class LocalEmbedder:
-    name = "local:bge-small-en-v1.5"
+class FastEmbedEmbeddings(Embeddings):
+    """BAAI/bge-small-en-v1.5 on CPU (fastembed/ONNX) behind LangChain's ``Embeddings`` interface."""
+
     _model = None
 
-    def embed(self, texts: list[str]) -> np.ndarray:
-        if LocalEmbedder._model is None:
+    def _encode(self, texts: list[str]) -> list[list[float]]:
+        if FastEmbedEmbeddings._model is None:
             from fastembed import TextEmbedding
 
-            LocalEmbedder._model = TextEmbedding("BAAI/bge-small-en-v1.5")
-        return _normalise(np.array(list(LocalEmbedder._model.embed(texts))))
+            FastEmbedEmbeddings._model = TextEmbedding("BAAI/bge-small-en-v1.5")
+        return [vector.tolist() for vector in FastEmbedEmbeddings._model.embed(texts)]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._encode(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._encode([text])[0]
 
 
-class OpenAIEmbedder:
-    name = "openai:text-embedding-3-small"
+class LangChainEmbedder:
+    """Adapts any LangChain ``Embeddings`` object to Orbit's ``Embedder`` (L2-normalised)."""
 
-    def __init__(self, api_key: str) -> None:
-        self.api_key = api_key
+    def __init__(self, embeddings: Embeddings, name: str) -> None:
+        self.embeddings = embeddings
+        self.name = name
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        response = httpx.post(
-            "https://api.openai.com/v1/embeddings",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json={"model": "text-embedding-3-small", "input": texts},
-            timeout=30,
-        )
-        response.raise_for_status()
-        return _normalise(np.array([row["embedding"] for row in response.json()["data"]]))
+        return _normalise(np.array(self.embeddings.embed_documents(texts)))
 
 
 def get_embedder() -> Embedder | None:
@@ -68,9 +69,12 @@ def get_embedder() -> Embedder | None:
         return None
     has_local = importlib.util.find_spec("fastembed") is not None
     if backend in ("auto", "local") and has_local:
-        return LocalEmbedder()
+        return LangChainEmbedder(FastEmbedEmbeddings(), "local:bge-small-en-v1.5")
     if backend in ("auto", "openai") and settings.openai_api_key:
-        return OpenAIEmbedder(settings.openai_api_key)
+        from langchain_openai import OpenAIEmbeddings
+
+        model = OpenAIEmbeddings(model="text-embedding-3-small", api_key=settings.openai_api_key)
+        return LangChainEmbedder(model, "openai:text-embedding-3-small")
     return None
 
 
