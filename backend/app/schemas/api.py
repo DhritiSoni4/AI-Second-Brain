@@ -40,6 +40,7 @@ class SearchHit(BaseModel):
     heading: str
     excerpt: str
     score: float
+    matched_by: str = "keyword"  # keyword | semantic | both
 
 
 class Citation(BaseModel):

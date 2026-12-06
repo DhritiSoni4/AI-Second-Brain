@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.models.models import ChatMessage, Chunk, Document, Memory, Workspace
+from app.models.models import ChatMessage, Chunk, ChunkEmbedding, Document, Memory, Workspace
 from app.schemas.api import (
     ChatRequest,
     ChatResponse,
@@ -151,6 +151,8 @@ def delete_document(workspace_id: int, document_id: int, db: Session = Depends(g
     document = db.get(Document, document_id)
     if not document or document.workspace_id != workspace_id:
         raise HTTPException(404, "Document not found")
+    chunk_ids = select(Chunk.id).where(Chunk.document_id == document_id)
+    db.execute(delete(ChunkEmbedding).where(ChunkEmbedding.chunk_id.in_(chunk_ids)))
     db.execute(delete(Chunk).where(Chunk.document_id == document_id))
     db.execute(delete(Memory).where(Memory.source_document_id == document_id))
     db.delete(document)
@@ -204,6 +206,7 @@ def search(workspace_id: int, q: str, db: Session = Depends(get_db)) -> list[Sea
             heading=h.chunk.heading,
             excerpt=h.chunk.text[:220],
             score=round(h.score, 3),
+            matched_by=h.matched_by,
         )
         for h in search_chunks(db, workspace_id, q)
     ]

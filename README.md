@@ -2,18 +2,18 @@
 
 [![CI](https://github.com/DhritiSoni4/AI-Second-Brain/actions/workflows/ci.yml/badge.svg)](https://github.com/DhritiSoni4/AI-Second-Brain/actions/workflows/ci.yml)
 
-Notes, decision records and docs go in. Questions come out as **answers that cite the sources they were built from**. Orbit is a small, readable RAG pipeline: ingestion, structure-aware chunking, BM25 retrieval, context building with a budget, and citation-checked answer generation.
+Notes, decision records and docs go in. Questions come out as **answers that cite the sources they were built from**. Orbit is a small, readable RAG pipeline: ingestion, structure-aware chunking, hybrid retrieval (BM25 + dense embeddings), context building with a budget, and citation-checked answer generation.
 
 ## What it does
 
 ```text
 upload / paste ─► chunk (by heading + paragraph) ─► store (SQLAlchemy)
-question ─► BM25 rank ─► context builder (dedupe, per-source cap, char budget)
+question ─► BM25 rank + embedding rank ─► rank fusion ─► context builder (dedupe, per-source cap, char budget)
         ─► LLM (Claude or OpenAI, or extractive fallback) ─► citation check ─► answer + sources
 ```
 
 - **Chunking** ([`chunker.py`](backend/app/services/chunker.py)): never crosses a markdown heading, packs paragraphs up to a size limit, splits oversized paragraphs with overlap. The heading is stored with the chunk and shown in citations.
-- **Retrieval** ([`retrieval.py`](backend/app/services/retrieval.py)): Okapi BM25 written from scratch, with stopword removal. The heading is indexed together with the body.
+- **Retrieval** ([`retrieval.py`](backend/app/services/retrieval.py)): hybrid. Okapi BM25 written from scratch (stopwords removed, heading indexed with the body) finds exact terms; dense embeddings ([`embeddings.py`](backend/app/services/embeddings.py): `BAAI/bge-small-en-v1.5` locally through fastembed, or OpenAI `text-embedding-3-small`) find paraphrases. The two ranked lists are merged with reciprocal rank fusion, so BM25 scores and cosines never need rescaling. A cosine floor (`DENSE_MIN_SCORE`, 0.6) stops unrelated chunks from counting as semantic matches. Vectors are stored in SQL per chunk, tagged with the model, and computed lazily on first search. Each hit says whether it was matched by `keyword`, `semantic` or `both`.
 - **Context building** ([`context.py`](backend/app/services/context.py)): drops duplicate chunks, caps how many come from one document, stops at a character budget and numbers the survivors `[1]`, `[2]`...
 - **Answers** ([`answer.py`](backend/app/services/answer.py)): Claude (if `ANTHROPIC_API_KEY`) or OpenAI (if `OPENAI_API_KEY`) must cite sources by number. Any `[n]` that points at a source that was not retrieved is stripped and reported. With no key, an **extractive mode** returns the top passages with their citations, and the UI labels the answer as such.
 - **Memories** ([`memory.py`](backend/app/services/memory.py)): a deterministic extractor stores explicit decisions ("Decision: ...", "we decided to ...") and stated preferences.
@@ -21,7 +21,8 @@ question ─► BM25 rank ─► context builder (dedupe, per-source cap, char b
 
 ## Honest limits
 
-- Retrieval is **lexical** (BM25). It will miss paraphrases with no shared words. There are no embeddings or vector store; a dense or hybrid retriever is the obvious next step.
+- Dense search is **optional**: it needs `pip install -r backend/requirements-dense.txt` (or an OpenAI key). Without either, Orbit falls back to BM25 only and still works, but misses paraphrases. The hosted demo runs BM25 only, to fit a small free instance.
+- Vectors are brute-forced with NumPy over a workspace's chunks, fine for thousands of chunks, not millions. There is no vector database (pgvector/FAISS) and no benchmark of hybrid vs BM25 on a labelled set yet; the 0.6 floor was set by hand on a few queries.
 - No streaming responses, authentication or background workers yet. Workspaces are not access-controlled.
 - Only plain-text formats are ingested (no PDF/DOCX).
 - The citation check validates that cited numbers exist, not that the sentence is faithful to the source.
@@ -62,5 +63,5 @@ FastAPI, SQLAlchemy, Pydantic · Anthropic / OpenAI SDKs · Next.js 15, React 19
 
 ## Roadmap
 
-- Embeddings with pgvector and hybrid (BM25 + dense) retrieval, evaluated against BM25 alone
+- Evaluate hybrid vs BM25 on a labelled question set (recall@k), and move vectors to pgvector for large workspaces
 - Streaming answers, PDF/DOCX/GitHub ingestion, authentication

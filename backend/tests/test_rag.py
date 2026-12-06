@@ -92,3 +92,89 @@ def test_memory_extractor_captures_decisions_not_noise():
         assert extract_memories(db, 1, 1, text) == 0  # idempotent
         kinds = sorted(m.kind for m in db.query(Memory))
     assert kinds == ["decision", "preference"]
+
+
+# ---- hybrid retrieval -------------------------------------------------------------------------------
+
+
+class FakeEmbedder:
+    """Maps words to concept axes, so 'log in' and 'authentication' are close with no shared words."""
+
+    name = "fake:concepts"
+    CONCEPTS = {
+        "auth": ["login", "log", "authenticate", "authentication", "oauth", "token"],
+        "db": ["database", "postgres"],
+    }
+
+    def embed(self, texts):
+        import numpy as np
+
+        out = np.zeros((len(texts), len(self.CONCEPTS)), dtype=np.float32)
+        for row, text in enumerate(texts):
+            words = text.lower().split()
+            for col, names in enumerate(self.CONCEPTS.values()):
+                out[row, col] = sum(w.strip(".,?") in names for w in words)
+        norms = np.linalg.norm(out, axis=1, keepdims=True)
+        return out / np.where(norms == 0, 1, norms)
+
+
+def _db_with_docs():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from app.db.session import Base
+    from app.models.models import Chunk, Document, Workspace
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    db = sessionmaker(bind=engine)()
+    db.add(Workspace(id=1, name="w"))
+    texts = {"Auth": "Users get an OAuth token after login.", "Storage": "We use postgres as our database."}
+    for i, (title, body) in enumerate(texts.items(), start=1):
+        db.add(Document(id=i, workspace_id=1, title=title, content=body))
+        db.add(Chunk(id=i, workspace_id=1, document_id=i, ordinal=0, heading="", text=body))
+    db.commit()
+    return db
+
+
+def test_reciprocal_rank_fusion_rewards_agreement():
+    from app.services.retrieval import reciprocal_rank_fusion
+
+    fused = reciprocal_rank_fusion([[0, 1, 2], [2, 0]])
+    assert fused[0] > fused[2] > fused[1]  # 0 is high in both lists; 1 appears once, low
+
+
+def test_dense_rank_applies_floor_and_orders_by_cosine():
+    import numpy as np
+
+    from app.services.retrieval import dense_rank
+
+    matrix = np.array([[1, 0], [0.8, 0.6], [0, 1]], dtype=np.float32)
+    assert dense_rank(np.array([1, 0], dtype=np.float32), matrix, 0.5) == [0, 1]
+
+
+def test_semantic_search_finds_a_paraphrase_that_bm25_misses(monkeypatch):
+    from app.core.config import get_settings
+    from app.services.retrieval import search_chunks
+
+    monkeypatch.setenv("EMBEDDING_BACKEND", "none")
+    get_settings.cache_clear()
+
+    db = _db_with_docs()
+    query = "how do people authenticate"  # shares no word with the chunk text
+    assert search_chunks(db, 1, query, embedder=None) == []
+    hits = search_chunks(db, 1, query, embedder=FakeEmbedder())
+    assert [h.title for h in hits] == ["Auth"]
+    assert hits[0].matched_by == "semantic"
+    get_settings.cache_clear()
+
+
+def test_hybrid_marks_hits_found_by_both_and_stores_vectors():
+    from app.models.models import ChunkEmbedding
+    from app.services.retrieval import search_chunks
+
+    db = _db_with_docs()
+    hits = search_chunks(db, 1, "oauth token", embedder=FakeEmbedder())
+    assert hits[0].title == "Auth" and hits[0].matched_by == "both"
+    assert db.query(ChunkEmbedding).count() == 2  # embedded lazily, then cached

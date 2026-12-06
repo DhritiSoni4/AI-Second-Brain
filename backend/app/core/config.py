@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
     cors_origins: str = "http://localhost:3000"
+    embedding_backend: str = "auto"  # auto | local | openai | none
+    dense_min_score: float = 0.6  # cosine floor so unrelated chunks are not returned as "semantic" hits
     demo_mode: bool = False  # read-only public demo: samples preloaded, writes blocked
 
 

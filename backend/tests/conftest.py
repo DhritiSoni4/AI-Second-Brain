@@ -12,6 +12,9 @@ from app.main import app
 def client(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv(
+        "EMBEDDING_BACKEND", "none"
+    )  # tests stay offline; dense search is tested with a fake embedder
     from app.core.config import get_settings
 
     get_settings.cache_clear()

@@ -166,9 +166,9 @@ export function Dashboard() {
           <div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-ink-faint" /><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search decisions, docs, concepts…" className={`${field} mt-0 pl-9`} /></div>
           <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
             {hits.map((h, i) => (
-              <div key={i} className="rounded border border-rule p-3"><p className="text-sm font-medium text-clay">{h.title}{h.heading ? ` › ${h.heading}` : ""}</p><p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{h.excerpt}</p></div>
+              <div key={i} className="rounded border border-rule p-3"><p className="text-sm font-medium text-clay">{h.title}{h.heading ? ` › ${h.heading}` : ""}{h.matched_by && <span className="ml-2 rounded-full border border-rule px-2 py-0.5 text-[10px] font-normal uppercase tracking-wide text-ink-faint">{h.matched_by}</span>}</p><p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{h.excerpt}</p></div>
             ))}
-            {query.trim().length > 1 && !hits.length && <p className="py-6 text-center text-sm text-ink-faint">No keyword matches in this workspace.</p>}
+            {query.trim().length > 1 && !hits.length && <p className="py-6 text-center text-sm text-ink-faint">No matches in this workspace.</p>}
           </div>
         </Modal>
       )}
